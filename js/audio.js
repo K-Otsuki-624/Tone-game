@@ -6,8 +6,10 @@ window.AudioEngine = (() => {
     sine:  { label: 'サイン波', harmonics: [0, 1], attack: 0.03, decayTo: 0.85, decayTime: 0.8, release: 0.1, gain: 0.6 },
   };
 
+  const MAX_GAIN = 1.7;   // 音量100%のときのマスターゲイン（リミッターで頭打ち）
   let ctx = null;
   let master = null;
+  let volume = 1;
   const waves = {};
   let voices = [];
   let timers = [];
@@ -17,10 +19,18 @@ window.AudioEngine = (() => {
       const AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = 0.32;
-      master.connect(ctx.destination);
+      master.gain.value = MAX_GAIN * volume;
+      // 音割れ防止のリミッター（音程には影響しない）
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -4;
+      limiter.knee.value = 2;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.12;
+      master.connect(limiter);
+      limiter.connect(ctx.destination);
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
     return ctx;
   }
 
@@ -89,5 +99,10 @@ window.AudioEngine = (() => {
     at,
     stopAll,
     now: () => init().currentTime,
+    /** 0〜1 */
+    setVolume(v) {
+      volume = Math.max(0, Math.min(1, v));
+      if (master) master.gain.setTargetAtTime(MAX_GAIN * volume, ctx.currentTime, 0.02);
+    },
   };
 })();

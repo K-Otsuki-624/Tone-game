@@ -5,6 +5,12 @@
     hard:   { label: '上級', min: 5,  max: 10 },
   };
   const MODES = { single: '単音モード', phrase: 'フレーズモード' };
+  const TUNINGS = { equal: '平均律', just: '純正律' };
+  // 純正律（5リミット）: 主音からの半音数 → 周波数比
+  const JUST_RATIOS = [1, 16 / 15, 9 / 8, 6 / 5, 5 / 4, 4 / 3, 45 / 32, 3 / 2, 8 / 5, 5 / 3, 9 / 5, 15 / 8];
+  const KEY_TONIC = { '0': 'C', '1': 'G', '2': 'D', '3': 'A', '4': 'E', '-1': 'F', '-2': 'Bb', '-3': 'Eb' };
+  const PITCH_CLASS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const SOLFA_PC = ['ド', 'ド♯', 'レ', 'ミ♭', 'ミ', 'ファ', 'ファ♯', 'ソ', 'ラ♭', 'ラ', 'シ♭', 'シ'];
   const TOTAL = 10;
   const SINGLE = { dur: 0.75, gap: 0.42, lowMidi: 55, highMidi: 74 }; // G3〜D5
 
@@ -19,7 +25,10 @@
   }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存不可 */ } }
 
-  const settings = load('zureon-settings', { mode: 'single', diff: 'easy', timbre: 'soft' });
+  const settings = load('zureon-settings', { mode: 'single', diff: 'easy', timbre: 'soft', tuning: 'equal', volume: 100 });
+  if (!TUNINGS[settings.tuning]) settings.tuning = 'equal';
+  settings.volume = Math.max(0, Math.min(100, Number.isFinite(+settings.volume) ? +settings.volume : 100));
+  AudioEngine.setVolume(settings.volume / 100);
   if (!MODES[settings.mode]) settings.mode = 'single';
   if (!DIFFS[settings.diff]) settings.diff = 'easy';
   if (!AudioEngine.TIMBRES[settings.timbre]) settings.timbre = 'soft';
@@ -30,6 +39,21 @@
   const freqOf = (midi, cents = 0) => 440 * Math.pow(2, (midi - 69) / 12 + cents / 1200);
   const fmtCents = c => (c > 0 ? '+' : '−') + Math.abs(c) + '¢';
   const dirWord = c => (c > 0 ? '高い' : '低い');
+
+  function tonicPc(melody) {
+    const t = melody.tonic || KEY_TONIC[String(melody.key || 0)] || 'C';
+    return (PITCH_CLASS[t[0]] + (t[1] === '#' ? 1 : t[1] === 'b' ? -1 : 0) + 12) % 12;
+  }
+
+  /** フレーズ中の音の周波数。純正律では主音（平均律と同じ高さ）からの整数比で決める */
+  function noteFreq(n, melody, cents, tuning) {
+    if (tuning !== 'just') return freqOf(n.midi, cents);
+    const ref = 60 + tonicPc(melody);
+    const semis = n.midi - ref;
+    const oct = Math.floor(semis / 12);
+    const pc = semis - oct * 12;
+    return freqOf(ref) * Math.pow(2, oct) * JUST_RATIOS[pc] * Math.pow(2, cents / 1200);
+  }
 
   function randCents(diff) {
     const d = DIFFS[diff];
@@ -54,16 +78,36 @@
     $$('[data-mode]').forEach(b => b.setAttribute('aria-checked', b.dataset.mode === settings.mode));
     $$('[data-diff]').forEach(b => b.setAttribute('aria-checked', b.dataset.diff === settings.diff));
     $$('[data-timbre]').forEach(b => b.setAttribute('aria-checked', b.dataset.timbre === settings.timbre));
+    const single = settings.mode === 'single';
+    $$('[data-tuning]').forEach(b => {
+      b.setAttribute('aria-checked', b.dataset.tuning === settings.tuning);
+      b.disabled = single;
+    });
+    $('#tuning-note').textContent = single
+      ? '単音モードは同じ音を3回鳴らすので、音律の違いはありません（フレーズモードで有効）'
+      : '';
+    $('#volume').value = settings.volume;
+    $('#volume-out').textContent = settings.volume + '%';
     renderBest();
+  }
+
+  // 平均律の記録は従来どおり "mode:diff"、純正律フレーズは "phrase:diff:just"
+  function bestKey(mode, diff, tuning) {
+    return mode + ':' + diff + (mode === 'phrase' && tuning === 'just' ? ':just' : '');
   }
 
   function renderBest() {
     const t = $('#best-table');
+    const rows = [
+      ['単音モード', 'single', 'equal'],
+      ['フレーズ（平均律）', 'phrase', 'equal'],
+      ['フレーズ（純正律）', 'phrase', 'just'],
+    ];
     let html = '<tr><th></th>' + Object.values(DIFFS).map(d => `<th>${d.label}</th>`).join('') + '</tr>';
-    for (const m in MODES) {
-      html += `<tr><td>${MODES[m]}</td>`;
+    for (const [label, m, tu] of rows) {
+      html += `<tr><td>${label}</td>`;
       for (const d in DIFFS) {
-        const b = best[m + ':' + d];
+        const b = best[bestKey(m, d, tu)];
         html += b ? `<td><b>${b.score}</b> / ${TOTAL}<br><small class="none">${b.plays}回プレイ</small></td>` : '<td class="none">—</td>';
       }
       html += '</tr>';
@@ -82,15 +126,19 @@
   function startGame() {
     AudioEngine.init();
     game = {
-      mode: settings.mode, diff: settings.diff, timbre: settings.timbre,
+      mode: settings.mode, diff: settings.diff, timbre: settings.timbre, tuning: settings.tuning,
       q: 0, correct: 0, streak: 0, maxStreak: 0, history: [], recent: [],
     };
     const card = $('.game-card');
     card.classList.toggle('mode-single', game.mode === 'single');
     card.classList.toggle('mode-phrase', game.mode === 'phrase');
-    $('#game-meta').textContent = `${MODES[game.mode]}・${DIFFS[game.diff].label}`;
+    $('#game-meta').textContent = metaLabel(game);
     show('screen-game');
     nextQuestion();
+  }
+
+  function metaLabel(g) {
+    return `${MODES[g.mode]}・${DIFFS[g.diff].label}` + (g.mode === 'phrase' ? `・${TUNINGS[g.tuning]}` : '');
   }
 
   function nextQuestion() {
@@ -132,7 +180,8 @@
       const longOnes = sounding.filter(n => n.beats >= 1);
       const target = pick(longOnes.length ? longOnes : sounding).index;
       game.cur = { melody, target, cents: randCents(game.diff) };
-      $('#melody-title').textContent = '♪ ' + melody.title;
+      $('#melody-title').textContent = '♪ ' + melody.title +
+        (game.tuning === 'just' ? `（主音: ${SOLFA_PC[tonicPc(melody)]}）` : '');
       $('#instruction').textContent = 'メロディーの中に1つだけ音程がズレた音があります。楽譜の音符をタップして答えてください。';
       renderScore();
     }
@@ -187,7 +236,7 @@
       const len = onlyIdx === null ? n.beats * beat : Math.max(0.7, n.beats * beat);
       if (!n.rest) {
         const cents = detuned && n.index === c.target ? c.cents : 0;
-        AudioEngine.tone(freqOf(n.midi, cents), t, len * 0.92, game.timbre);
+        AudioEngine.tone(noteFreq(n, c.melody, cents, game.tuning), t, len * 0.92, game.timbre);
         AudioEngine.at(t, () => Score.highlight(box, n.index));
       }
       t += len;
@@ -261,13 +310,14 @@
 
   function finish() {
     AudioEngine.stopAll();
-    const k = game.mode + ':' + game.diff;
+    // 純正律は別記録（単音モードは音律に関係ないので共通）
+    const k = bestKey(game.mode, game.diff, game.tuning);
     const prev = best[k];
     const isNew = !prev || game.correct > prev.score;
     best[k] = { score: isNew ? game.correct : prev.score, plays: (prev ? prev.plays : 0) + 1 };
     save('zureon-best', best);
 
-    $('#result-meta').textContent = `${MODES[game.mode]}・${DIFFS[game.diff].label}`;
+    $('#result-meta').textContent = metaLabel(game);
     $('#result-score').textContent = game.correct;
     const s = game.correct;
     const msg = s === 10 ? '🏆 パーフェクト！ 驚異の耳です'
@@ -299,6 +349,8 @@
     const m = e.target.closest('[data-mode]');
     const d = e.target.closest('[data-diff]');
     const t = e.target.closest('[data-timbre]');
+    const u = e.target.closest('[data-tuning]');
+    if (u) settings.tuning = u.dataset.tuning;
     if (m) settings.mode = m.dataset.mode;
     if (d) settings.diff = d.dataset.diff;
     if (t) {
@@ -306,7 +358,17 @@
       AudioEngine.stopAll();
       AudioEngine.tone(freqOf(69), AudioEngine.now() + 0.05, 0.5, settings.timbre); // 試聴
     }
-    if (m || d || t) { save('zureon-settings', settings); syncMenu(); }
+    if (m || d || t || u) { save('zureon-settings', settings); syncMenu(); }
+  });
+  $('#volume').addEventListener('input', e => {
+    settings.volume = +e.target.value;
+    AudioEngine.setVolume(settings.volume / 100);
+    $('#volume-out').textContent = settings.volume + '%';
+  });
+  $('#volume').addEventListener('change', () => {
+    save('zureon-settings', settings);
+    AudioEngine.stopAll();
+    AudioEngine.tone(freqOf(69), AudioEngine.now() + 0.05, 0.5, settings.timbre); // 試聴
   });
   $('#start-btn').addEventListener('click', startGame);
   $('#play-btn').addEventListener('click', play);

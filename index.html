@@ -54,6 +54,21 @@
         <h3 class="label">音色</h3>
         <div class="seg small" role="radiogroup" aria-label="音色" id="timbre-seg"></div>
 
+        <h3 class="label">音律</h3>
+        <div class="seg" role="radiogroup" aria-label="音律">
+          <button data-tuning="equal" role="radio">平均律<small>ピアノと同じ</small></button>
+          <button data-tuning="just" role="radio">純正律<small>和音がきれいに響く</small></button>
+        </div>
+        <p class="seg-note" id="tuning-note"></p>
+
+        <h3 class="label"><label for="volume">音量</label></h3>
+        <div class="volume-row">
+          <span aria-hidden="true">🔈</span>
+          <input type="range" id="volume" min="0" max="100" step="5">
+          <span aria-hidden="true">🔊</span>
+          <output id="volume-out" for="volume"></output>
+        </div>
+
         <button id="start-btn" class="btn primary big">スタート <span class="muted-on-primary">全10問</span></button>
       </div>
 
@@ -68,6 +83,7 @@
           <li><b>単音モード</b>：同じ高さの音が3回鳴ります。そのうち1つだけが少し高いか低いので、何番目かを当ててください。</li>
           <li><b>フレーズモード</b>：短いメロディーが流れます。1つの音だけ少し音程がズレているので、楽譜上の音符をタップして答えてください。</li>
           <li><b>セント</b>は音程の細かい単位で、<b>半音 = 100セント</b>です。初級は約1/3〜1/2半音、上級の5セントはプロでも難しいレベルです。</li>
+          <li><b>平均律</b>は1オクターブを12等分した、ピアノなどで使われる音律です。<b>純正律</b>は主音との周波数比を 5/4・3/2 などのきれいな整数比にした音律で、たとえば長3度（ミ）は平均律より約14セント低くなります。フレーズモードで「ズレていない音」の基準になる音律を選べます。単音モードは同じ音を3回鳴らすので、音律による違いはありません。</li>
           <li>答えたあとは、ボタンや音符をタップすると1音ずつ聴き比べできます。</li>
           <li>キーボード操作：<kbd>Space</kbd> 再生 ／ <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 回答 ／ <kbd>Enter</kbd> 次へ</li>
         </ul>

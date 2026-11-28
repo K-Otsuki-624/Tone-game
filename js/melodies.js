@@ -7,6 +7,7 @@
  *   key   : 調号（正=♯の数, 負=♭の数）
  *   time  : 拍子 [分子, 分母]（分母は 4 のみ対応）
  *   pickup: 弱起（アウフタクト）の拍数
+ *   tonic : 純正律の基準にする主音（省略時は調号から長調として決定）。例) 'A'
  *
  * 収録曲はすべてパブリックドメインの楽曲、またはこのゲームのためのオリジナルです。
  */
@@ -59,7 +60,7 @@ window.MELODIES = [
   },
   {
     title: 'さくらさくら',
-    bpm: 76, key: 0, time: [4, 4],
+    bpm: 76, key: 0, time: [4, 4], tonic: 'A',
     notes: 'A4/q A4/q B4/h | A4/q A4/q B4/h | A4/q B4/q C5/q B4/q | A4/q B4/e A4/e F4/h',
   },
   {
@@ -100,7 +101,7 @@ window.MELODIES = [
   },
   {
     title: 'オリジナル「雨の窓辺」',
-    bpm: 84, key: 0, time: [4, 4],
+    bpm: 84, key: 0, time: [4, 4], tonic: 'A',
     notes: 'A4/q C5/q E5/q D5/q | C5/q B4/q A4/h | F4/q A4/q G#4/q B4/q | A4/w',
   },
   {
